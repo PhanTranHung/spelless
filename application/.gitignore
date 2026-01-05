@@ -1,0 +1,86 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_scratch/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The Python Python virtualentry
+venv/
+
+# Documentation related
+# Many apps generate documentation, these are common output directories
+/doc/api/
+/doc/app/
+
+# Working directories
+/build/
+
+# Flutter/Dart/Pub related
+# .dart_tool/
+# .packages
+# .pub-cache/
+# .pub/
+# /build/
+
+# Symbolication related
+/application/**/*.sym
+
+# Android related
+**/google-services.json
+
+# iOS related
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/App.framework
+**/ios/Flutter/App.podspec
+**/ios/Flutter/App.podspec.json
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/App.framework
+**/ios/Flutter/App.podspec
+**/ios/Flutter/App.podspec.json
+/ios/Pods/
+/ios/.symlinks/
+/ios/Flutter/Flutter.framework
+/ios/Flutter/Flutter.podspec
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/App.framework
+/ios/Flutter/App.podspec
+/ios/Flutter/App.podspec.json
+/ios/ServiceDefinitions.json
+/ios/Runner/GeneratedPluginRegistrant.h
+/ios/Runner/GeneratedPluginRegistrant.m
+/ios/DerivedData/
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+!default.mode1v3
+!default.mode2v3
+!default.perspectivev3
+xcuserdata/
+/ios/Flutter/App.framework
+/ios/Flutter/App.podspec
+/ios/Flutter/App.podspec.json
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/flutter_export_environment.sh
+
+# Web related
+/web/index.html
+/web/manifest.json
+/web/favicon.png
+/web/icons/
+
+# Coverage
+/coverage/

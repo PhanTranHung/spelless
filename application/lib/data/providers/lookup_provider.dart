@@ -1,0 +1,67 @@
+import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
+import '../models/subtitle.dart';
+
+class LookupProvider extends ChangeNotifier {
+  final _dio = Dio(
+    BaseOptions(baseUrl: 'http://localhost:3001'),
+  ); // Dictionary Service Port
+  Map<String, dynamic>? _lastResult;
+  bool _isLoading = false;
+
+  Map<String, dynamic>? get lastResult => _lastResult;
+  bool get isLoading => _isLoading;
+
+  Future<void> lookup(String word, String sentence) async {
+    _isLoading = true;
+    _lastResult = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.post(
+        '/v1/lookup',
+        data: {'word': word, 'sentence': sentence},
+      );
+
+      _lastResult = response.data;
+    } catch (e) {
+      debugPrint('Lookup error: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<Subtitle>> fetchTranscript(String videoId) async {
+    try {
+      final response = await _dio.get(
+        '/v1/lookup/transcript',
+        queryParameters: {'videoId': videoId},
+      );
+
+      final List data = response.data;
+      return data
+          .map(
+            (json) => Subtitle(
+              start: Duration(
+                milliseconds: ((json['startTime'] ?? 0) * 1000).toInt(),
+              ),
+              end: Duration(
+                milliseconds: ((json['endTime'] ?? 0) * 1000).toInt(),
+              ),
+              text: json['sentence'],
+              tokens: (json['sentence'] as String)
+                  .split(RegExp(r'\s+'))
+                  .map(
+                    (t) => Token(text: t.replaceAll(RegExp(r'[^\w\s\-]'), '')),
+                  )
+                  .toList(),
+            ),
+          )
+          .toList();
+    } catch (e) {
+      debugPrint('Fetch transcript error: $e');
+      return [];
+    }
+  }
+}

@@ -1,0 +1,92 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { DictionaryService } from '../dictionary/dictionary.service';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import * as crypto from 'crypto';
+
+@Injectable()
+export class LookupService {
+    private readonly logger = new Logger(LookupService.name);
+    private genAI: GoogleGenerativeAI;
+
+    constructor(
+        private prisma: PrismaService,
+        private dictionaryService: DictionaryService,
+    ) {
+        const apiKey = process.env.GEMINI_API_KEY || '';
+        this.genAI = new GoogleGenerativeAI(apiKey);
+    }
+
+    async lookup(word: string, sentence: string) {
+        const sentenceHash = crypto.createHash('md5').update(sentence).digest('hex');
+
+        // 1. EXACT HASH MATCH
+        const exactMatch = await this.prisma.contextualMeaning.findUnique({
+            where: { sentenceHash }
+        });
+
+        if (exactMatch) {
+            this.logger.log(`Exact match found for: ${word} in ${sentenceHash}`);
+            return {
+                type: 'CONTEXT_EXACT',
+                meaning: exactMatch.meaning,
+                lemma: exactMatch.lemma,
+                pos: exactMatch.pos,
+                confidence: exactMatch.confidence,
+                oxford: await this.dictionaryService.getStaticDefinition(word)
+            };
+        }
+
+        // 2. VECTOR SEMANTIC MATCH
+        const embedding = await this.generateEmbedding(sentence);
+        if (embedding) {
+            // Find similar context for the same lemma
+            // Note: We'll use raw SQL for pgvector similarity
+            const similarMatch: any[] = await this.prisma.$queryRaw`
+        SELECT *, 1 - (embedding <=> ${embedding}::vector) as similarity
+        FROM contextual_meanings
+        WHERE word = ${word} OR lemma = ${word}
+        ORDER BY embedding <=> ${embedding}::vector
+        LIMIT 1
+      `;
+
+            if (similarMatch.length > 0 && similarMatch[0].similarity > 0.8) {
+                this.logger.log(`Semantic match found with similarity: ${similarMatch[0].similarity}`);
+                return {
+                    type: 'CONTEXT_SEMANTIC',
+                    meaning: similarMatch[0].meaning,
+                    lemma: similarMatch[0].lemma,
+                    pos: similarMatch[0].pos,
+                    confidence: similarMatch[0].confidence,
+                    similarity: similarMatch[0].similarity,
+                    oxford: await this.dictionaryService.getStaticDefinition(word)
+                };
+            }
+        }
+
+        // 3. FALLBACK TO STATIC DICTIONARY
+        this.logger.log(`No context found. Falling back to Oxford for: ${word}`);
+        return {
+            type: 'STATIC_FALLBACK',
+            oxford: await this.dictionaryService.getStaticDefinition(word)
+        };
+    }
+
+    async getTranscriptForVideo(videoId: string) {
+        return this.prisma.contextualMeaning.findMany({
+            where: { sourceVideoId: videoId },
+            orderBy: { startTime: 'asc' }
+        });
+    }
+
+    private async generateEmbedding(text: string): Promise<number[] | null> {
+        try {
+            const model = this.genAI.getGenerativeModel({ model: 'text-embedding-004' });
+            const result = await model.embedContent(text);
+            return result.embedding.values;
+        } catch (error) {
+            this.logger.error(`Error generating embedding: ${error.message}`);
+            return null;
+        }
+    }
+}

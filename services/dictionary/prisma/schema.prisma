@@ -1,0 +1,114 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  passwordHash   String
+  fullName       String?
+  currentLevel   String?  @default("BEGINNER")
+  preferences    Json?    @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  wordStates     WordState[]
+  encounters     Encounter[]
+  eventLogs      EventLog[]
+
+  @@map("users")
+}
+
+model WordState {
+  id        String   @id @default(uuid())
+  userId    String
+  word      String
+  status    WordStatus @default(NEW)
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, word])
+  @@map("word_states")
+}
+
+enum WordStatus {
+  NEW
+  LEARNING
+  FAMILIAR
+  KNOWN
+  IGNORED
+}
+
+model Encounter {
+  id                   String   @id @default(uuid())
+  userId               String
+  word                 String
+  totalCount           Int      @default(0)
+  perVideoStats        Json?    @default("{}")
+  lastSeen             DateTime @default(now())
+  firstContextSentence String?
+  
+  user                 User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, word])
+  @@map("encounters")
+}
+
+model ContextualMeaning {
+  id            String   @id @default(uuid())
+  word          String
+  lemma         String
+  pos           String
+  meaning       String
+  shortVi       String?
+  sentence      String
+  sentenceHash  String   @unique
+  startTime     Float?   // in seconds
+  endTime       Float?   // in seconds
+  // Prisma doesn't support pgvector natively yet, we'll use raw SQL for searches
+  // but we can store it as Unsupported or just handle the column manually.
+  // For now, let's keep it in the schema as a placeholder if possible, 
+  // or handle it in migration.
+  embedding     Unsupported("vector(768)")?
+  sourceVideoId String?
+  confidence    Float    @default(0.0)
+  verified      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([word])
+  @@index([lemma])
+  @@map("contextual_meanings")
+}
+
+model EventLog {
+  uuid      String   @id @default(uuid())
+  userId    String
+  eventType String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@map("event_log")
+}
+
+model DictionaryCache {
+  word             String   @id
+  ipa              String?
+  pos              String?
+  staticDefinition Json?
+  audioUrl         String?
+  createdAt        DateTime @default(now())
+
+  @@map("dictionary_cache")
+}
