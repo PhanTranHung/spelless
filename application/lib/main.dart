@@ -5,6 +5,7 @@ import 'data/providers/lookup_provider.dart';
 import 'data/providers/events_provider.dart';
 import 'features/youtube_player/subtitle_widget.dart';
 import 'features/youtube_player/subtitle_list_view.dart';
+import 'data/models/subtitle.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 void main() {
@@ -48,7 +49,7 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final videoId = 'f_6mG17xP_k'; // Demo video ID
+      final videoId = 't6-fT0hjTvc'; // Use the video being processed
       context.read<YoutubePlayerProvider>().initialize(videoId);
 
       final subs = await context.read<LookupProvider>().fetchTranscript(
@@ -62,16 +63,35 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<YoutubePlayerProvider>();
-
     return Scaffold(
       appBar: AppBar(title: const Text('Spelless English')),
-      body: Column(
-        children: [
-          YoutubePlayer(controller: provider.controller),
-          const SubtitleWidget(),
-          Expanded(child: SubtitleListView(subtitles: provider.subtitles)),
-        ],
+      body: Selector<YoutubePlayerProvider, bool>(
+        selector: (_, provider) => provider.isInitialized,
+        builder: (context, isInitialized, _) {
+          if (!isInitialized) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          return Column(
+            children: [
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: YoutubePlayer(
+                  controller: context.read<YoutubePlayerProvider>().controller,
+                ),
+              ),
+              const SubtitleWidget(),
+              Expanded(
+                child: Selector<YoutubePlayerProvider, List<Subtitle>>(
+                  selector: (_, provider) => provider.subtitles,
+                  builder: (context, subtitles, _) {
+                    return SubtitleListView(subtitles: subtitles);
+                  },
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

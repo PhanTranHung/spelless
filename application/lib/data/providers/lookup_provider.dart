@@ -4,7 +4,7 @@ import '../models/subtitle.dart';
 
 class LookupProvider extends ChangeNotifier {
   final _dio = Dio(
-    BaseOptions(baseUrl: 'http://localhost:3001'),
+    BaseOptions(baseUrl: 'http://127.0.0.1:3001'),
   ); // Dictionary Service Port
   Map<String, dynamic>? _lastResult;
   bool _isLoading = false;
@@ -39,6 +39,12 @@ class LookupProvider extends ChangeNotifier {
         queryParameters: {'videoId': videoId},
       );
 
+      if (response.data is! List) {
+        debugPrint(
+          'Expected List but got ${response.data.runtimeType}: ${response.data}',
+        );
+        return [];
+      }
       final List data = response.data;
       return data
           .map(
@@ -59,8 +65,15 @@ class LookupProvider extends ChangeNotifier {
             ),
           )
           .toList();
+    } on DioException catch (e) {
+      debugPrint('Fetch transcript Dio error: ${e.type} - ${e.message}');
+      if (e.response != null) {
+        debugPrint('Response data: ${e.response?.data}');
+        debugPrint('Response status: ${e.response?.statusCode}');
+      }
+      return [];
     } catch (e) {
-      debugPrint('Fetch transcript error: $e');
+      debugPrint('Fetch transcript unexpected error: $e');
       return [];
     }
   }

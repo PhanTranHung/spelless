@@ -4,23 +4,39 @@ import '../models/subtitle.dart';
 
 class YoutubePlayerProvider extends ChangeNotifier {
   late YoutubePlayerController _controller;
+  bool _isInitialized = false;
   List<Subtitle> _subtitles = [];
   Subtitle? _currentSubtitle;
   Duration _currentTime = Duration.zero;
 
+  String? _currentVideoId;
+
   YoutubePlayerController get controller => _controller;
+  bool get isInitialized => _isInitialized;
   Subtitle? get currentSubtitle => _currentSubtitle;
   Duration get currentTime => _currentTime;
   List<Subtitle> get subtitles => _subtitles;
 
   void initialize(String videoId) {
-    _controller = YoutubePlayerController.fromVideoId(
-      videoId: videoId,
+    if (_isInitialized && _currentVideoId == videoId) return;
+
+    if (_isInitialized) {
+      _controller.close();
+    }
+
+    _currentVideoId = videoId;
+    _controller = YoutubePlayerController(
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: true,
+        strictRelatedVideos: true,
       ),
     );
+
+    _controller.loadVideoById(videoId: videoId);
+
+    _isInitialized = true;
+    notifyListeners();
 
     // Listen to video progress
     _controller.videoStateStream.listen((state) {

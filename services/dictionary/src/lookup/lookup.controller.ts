@@ -20,8 +20,8 @@ export class LookupController {
     @Get('transcript')
     async getTranscript(@Query('videoId') videoId: string) {
         // This will trigger processing if not already processed
-        // In a real app, this should be async/background
-        await this.cmuDataFactory.processVideo(videoId);
+        // Trigger as background task to avoid blocking and timeouts
+        this.cmuDataFactory.processVideo(videoId);
 
         // Return all contextual meanings for this video as a transcript
         return this.lookupService.getTranscriptForVideo(videoId);
