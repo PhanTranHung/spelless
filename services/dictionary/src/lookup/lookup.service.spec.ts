@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { LookupService } from './lookup.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { DictionaryService } from '../dictionary/dictionary.service';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 
 jest.mock('@google/generative-ai');
 
@@ -11,7 +10,7 @@ describe('LookupService', () => {
   let prisma: PrismaService;
 
   const mockPrisma = {
-    contextualMeaning: {
+    contextual_meanings: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
     },
@@ -43,18 +42,18 @@ describe('LookupService', () => {
     it('should return exact match if found', async () => {
       const word = 'test';
       const sentence = 'This is a test.';
-      mockPrisma.contextualMeaning.findUnique.mockResolvedValue({ meaning: 'exact' });
+      mockPrisma.contextual_meanings.findUnique.mockResolvedValue({ meaning: 'exact' });
 
       const result = await service.lookup(word, sentence);
 
       expect(result.meaning).toBe('exact');
-      expect(mockPrisma.contextualMeaning.findUnique).toHaveBeenCalled();
+      expect(mockPrisma.contextual_meanings.findUnique).toHaveBeenCalled();
     });
 
     it('should fallback to Oxford if no match found', async () => {
       const word = 'test';
       const sentence = 'Unknown context.';
-      mockPrisma.contextualMeaning.findUnique.mockResolvedValue(null);
+      mockPrisma.contextual_meanings.findUnique.mockResolvedValue(null);
       mockPrisma.$queryRaw.mockResolvedValue([]);
       mockDictionary.getStaticDefinition.mockResolvedValue({
         word: 'test',

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { YoutubeTranscript } from 'youtube-transcript';
+const { getSubtitles } = require('youtube-caption-extractor');
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { PrismaService } from '../prisma/prisma.service';
 import axios from 'axios';
@@ -16,22 +16,35 @@ export class CmuDataFactoryService {
         this.genAI = new GoogleGenerativeAI(apiKey);
     }
 
-    async processVideo(youtubeId: String) {
+    async processVideo(youtubeId: string) {
         this.logger.log(`Processing video: ${youtubeId}`);
 
         try {
             // 1. Fetch Transcripts
-            const transcript = await YoutubeTranscript.fetchTranscript(youtubeId.toString());
+            this.logger.log(`Fetching transcript for: ${youtubeId}`);
+            const transcript = await getSubtitles({
+                videoID: youtubeId,
+                lang: 'en'
+            });
+            this.logger.log(`Fetched ${transcript.length} transcript chunks for: ${youtubeId}`);
 
             // 2. Segment into sentences with timing
+            this.logger.log(`Segmenting transcript...`);
             const segments = this.segmentTranscript(transcript);
+            this.logger.log(`Created ${segments.length} segments for: ${youtubeId}`);
 
-            for (const segment of segments) {
-                // 3. Analyze each segment
-                await this.analyzeSentence(segment, youtubeId.toString());
+            for (let i = 0; i < segments.length; i++) {
+                this.logger.log(`Analyzing segment ${i + 1}/${segments.length}...`);
+                await this.analyzeSentence(segments[i], youtubeId);
+                // Respect rate limits for free tier (5 RPM for gemini-2.5-flash)
+                if (i < segments.length - 1) {
+                    this.logger.log(`Sleeping for 20s to respect rate limits (after segment ${i + 1})...`);
+                    await new Promise(resolve => setTimeout(resolve, 20000));
+                }
             }
+            this.logger.log(`Finished processing video: ${youtubeId}`);
         } catch (error) {
-            this.logger.error(`Error processing video ${youtubeId}: ${error.message}`);
+            this.logger.error(`Error processing video ${youtubeId}: ${error.stack}`);
         }
     }
 
@@ -41,11 +54,14 @@ export class CmuDataFactoryService {
         let startTime = 0;
 
         for (const chunk of transcript) {
-            if (currentText === '') startTime = chunk.offset / 1000;
+            const start = parseFloat(chunk.start);
+            const duration = parseFloat(chunk.dur);
+
+            if (currentText === '') startTime = start;
             currentText += chunk.text + ' ';
 
             if (chunk.text.match(/[.!?]$/) || currentText.split(' ').length > 15) {
-                const endTime = (chunk.offset + chunk.duration) / 1000;
+                const endTime = start + duration;
                 segments.push({
                     sentence: currentText.trim(),
                     startTime: startTime,
@@ -59,7 +75,7 @@ export class CmuDataFactoryService {
             // If the last chunk didn't end with punctuation or hit the length limit,
             // we need to estimate its end time. For simplicity, we'll use the last chunk's end time.
             const lastChunk = transcript[transcript.length - 1];
-            const endTime = (lastChunk.offset + lastChunk.duration) / 1000;
+            const endTime = parseFloat(lastChunk.start) + parseFloat(lastChunk.dur);
             segments.push({
                 sentence: currentText.trim(),
                 startTime: startTime,
@@ -71,7 +87,7 @@ export class CmuDataFactoryService {
     }
 
     private async analyzeSentence(details: any, videoId: string) {
-        const model = this.genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+        const model = this.genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
         const prompt = `
       Analyze the following sentence from a YouTube video transcript:
@@ -97,7 +113,7 @@ export class CmuDataFactoryService {
             const analyses = JSON.parse(jsonStr);
 
             for (const analysis of analyses) {
-                await this.storeCmu(analysis, details.sentence, details.videoId, details.startTime, details.endTime);
+                await this.storeCmu(analysis, details.sentence, videoId, details.startTime, details.endTime);
             }
         } catch (error) {
             this.logger.error(`Error analyzing sentence: ${error.message}`);
@@ -108,18 +124,20 @@ export class CmuDataFactoryService {
         const sentenceHash = crypto.createHash('md5').update(sentence).digest('hex');
 
         // Check if sentence hash already exists to avoid duplicates
-        const existing = await this.prisma.contextualMeaning.findUnique({
+        const existing = await this.prisma.contextual_meanings.findUnique({
             where: { sentenceHash }
         });
 
         if (existing) return;
 
-        // Generate Embedding (Optional but planned)
         const embedding = await this.generateEmbedding(sentence);
+        const conf = parseFloat(analysis.confidence || '0');
+        const start = parseFloat(startTime.toString());
+        const end = parseFloat(endTime.toString());
 
         await this.prisma.$executeRaw`
       INSERT INTO contextual_meanings (id, word, lemma, pos, meaning, sentence, "sentenceHash", "startTime", "endTime", embedding, "sourceVideoId", confidence, verified, "createdAt", "updatedAt")
-      VALUES (${crypto.randomUUID()}, ${analysis.word}, ${analysis.lemma}, ${analysis.pos}, ${analysis.meaning}, ${sentence}, ${sentenceHash}, ${startTime}, ${endTime}, ${embedding}, ${videoId}, ${analysis.confidence}, false, NOW(), NOW())
+      VALUES (${crypto.randomUUID()}, ${analysis.word}, ${analysis.lemma}, ${analysis.pos}, ${analysis.meaning}, ${sentence}, ${sentenceHash}, ${start}, ${end}, ${embedding}::public.vector, ${videoId}, ${conf}, false, NOW(), NOW())
     `;
     }
 

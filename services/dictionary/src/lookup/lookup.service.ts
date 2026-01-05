@@ -21,7 +21,7 @@ export class LookupService {
         const sentenceHash = crypto.createHash('md5').update(sentence).digest('hex');
 
         // 1. EXACT HASH MATCH
-        const exactMatch = await this.prisma.contextualMeaning.findUnique({
+        const exactMatch = await this.prisma.contextual_meanings.findUnique({
             where: { sentenceHash }
         });
 
@@ -46,7 +46,7 @@ export class LookupService {
         SELECT *, 1 - (embedding <=> ${embedding}::vector) as similarity
         FROM contextual_meanings
         WHERE word = ${word} OR lemma = ${word}
-        ORDER BY embedding <=> ${embedding}::vector
+        ORDER BY embedding <=> ${embedding}::public.vector
         LIMIT 1
       `;
 
@@ -73,7 +73,7 @@ export class LookupService {
     }
 
     async getTranscriptForVideo(videoId: string) {
-        return this.prisma.contextualMeaning.findMany({
+        return this.prisma.contextual_meanings.findMany({
             where: { sourceVideoId: videoId },
             orderBy: { startTime: 'asc' }
         });

@@ -9,7 +9,7 @@ export class DictionaryService {
 
     async getStaticDefinition(word: string) {
         // 1. Check DB Cache
-        const cached = await this.prisma.dictionaryCache.findUnique({
+        const cached = await this.prisma.dictionary_cache.findUnique({
             where: { word }
         });
         if (cached) return cached;
@@ -25,7 +25,7 @@ export class DictionaryService {
         };
 
         // 3. Store in DB Cache
-        return await this.prisma.dictionaryCache.create({
+        return await this.prisma.dictionary_cache.create({
             data: mockDefinition
         });
     }
