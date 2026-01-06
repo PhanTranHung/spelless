@@ -52,10 +52,10 @@ export class LookupService {
         if (embedding) {
             // Find similar context for the same lemma
             const similarMatch: any[] = await this.prisma.$queryRaw`
-                SELECT *, 1 - (embedding <=> ${embedding}::public.vector) as similarity
+                SELECT *, 1 - (embedding <=> ${embedding}::vector) as similarity
                 FROM contextual_meanings
                 WHERE (LOWER(word) = LOWER(${word}) OR LOWER(lemma) = LOWER(${lemma}))
-                ORDER BY embedding <=> ${embedding}::public.vector
+                ORDER BY embedding <=> ${embedding}::vector
                 LIMIT 1
             `;
 
@@ -87,6 +87,7 @@ export class LookupService {
     async getTranscriptForVideo(videoId: string) {
         return this.prisma.contextual_meanings.findMany({
             where: { sourceVideoId: videoId },
+            distinct: ['sentenceHash'],
             orderBy: { startTime: 'asc' }
         });
     }

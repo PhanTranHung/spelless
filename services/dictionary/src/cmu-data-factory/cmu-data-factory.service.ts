@@ -115,9 +115,13 @@ export class CmuDataFactoryService implements OnModuleInit {
         });
     }
 
+    private async sleep(ms: number) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
     private async performAnalysis(details: any, videoId: string) {
         this.logger.log(`Performing analysis for segment: "${details.sentence.substring(0, 50)}..."`);
-        const model = this.genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+        const model = this.genAI.getGenerativeModel({ model: 'gemini-3-flash-preview' });
 
         const prompt = `
       Analyze the following sentence from a YouTube video transcript:
@@ -135,24 +139,40 @@ export class CmuDataFactoryService implements OnModuleInit {
       Return the result as a JSON object with keys: "sentenceVi", "analyses" (array of objects with keys: "word", "lemma", "pos", "meaning", "meaningVi", "confidence").
     `;
 
-        try {
-            const result = await model.generateContent(prompt);
-            const response = await result.response;
-            const text = response.text();
+        let retryCount = 0;
+        const maxRetries = 3;
+        const baseDelay = 5000;
 
-            // Clean up JSON response if AI includes markdown
-            const jsonStr = text.replace(/```json|```/g, '').trim();
-            const data = JSON.parse(jsonStr);
+        while (retryCount <= maxRetries) {
+            try {
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                const text = response.text();
 
-            const sentenceVi = data.sentenceVi || '';
-            const analyses = data.analyses || [];
+                // Clean up JSON response if AI includes markdown
+                const jsonStr = text.replace(/```json|```/g, '').trim();
+                const data = JSON.parse(jsonStr);
 
-            for (const analysis of analyses) {
-                await this.storeCmu(analysis, details.sentence, sentenceVi, videoId, details.startTime, details.endTime);
+                const sentenceVi = data.sentenceVi || '';
+                const analyses = data.analyses || [];
+
+                for (const analysis of analyses) {
+                    await this.storeCmu(analysis, details.sentence, sentenceVi, videoId, details.startTime, details.endTime);
+                }
+                return; // Success
+            } catch (error) {
+                if (error.message?.includes('429') || error.status === 429) {
+                    retryCount++;
+                    if (retryCount <= maxRetries) {
+                        const delay = baseDelay * Math.pow(2, retryCount - 1);
+                        this.logger.warn(`Gemini 429 (Too Many Requests). Retrying in ${delay}ms... (Attempt ${retryCount}/${maxRetries})`);
+                        await this.sleep(delay);
+                        continue;
+                    }
+                }
+                this.logger.error(`Error analyzing sentence: ${error.message}`);
+                break;
             }
-        } catch (error) {
-            this.logger.error(`Error analyzing sentence: ${error.message}`);
-            // We don't want to break the queue if one fails, but we might want to log it
         }
     }
 
@@ -174,18 +194,34 @@ export class CmuDataFactoryService implements OnModuleInit {
 
         await this.prisma.$executeRaw`
       INSERT INTO contextual_meanings (id, word, lemma, pos, meaning, "meaningVi", sentence, "sentenceVi", "sentenceHash", "startTime", "endTime", embedding, "sourceVideoId", confidence, verified, "createdAt", "updatedAt")
-      VALUES (${crypto.randomUUID()}, ${analysis.word}, ${lemma}, ${analysis.pos}, ${analysis.meaning}, ${analysis.meaningVi}, ${sentence}, ${sentenceVi}, ${sentenceHash}, ${start}, ${end}, ${embedding}::public.vector, ${videoId}, ${conf}, false, NOW(), NOW())
+      VALUES (${crypto.randomUUID()}, ${analysis.word}, ${lemma}, ${analysis.pos}, ${analysis.meaning}, ${analysis.meaningVi}, ${sentence}, ${sentenceVi}, ${sentenceHash}, ${start}, ${end}, ${embedding}::vector, ${videoId}, ${conf}, false, NOW(), NOW())
     `;
     }
 
     private async generateEmbedding(text: string): Promise<number[] | null> {
-        try {
-            const model = this.genAI.getGenerativeModel({ model: 'text-embedding-004' });
-            const result = await model.embedContent(text);
-            return result.embedding.values;
-        } catch (error) {
-            this.logger.error(`Error generating embedding: ${error.message}`);
-            return null;
+        let retryCount = 0;
+        const maxRetries = 3;
+        const baseDelay = 5000;
+
+        while (retryCount <= maxRetries) {
+            try {
+                const model = this.genAI.getGenerativeModel({ model: 'text-embedding-004' });
+                const result = await model.embedContent(text);
+                return result.embedding.values;
+            } catch (error) {
+                if (error.message?.includes('429') || error.status === 429) {
+                    retryCount++;
+                    if (retryCount <= maxRetries) {
+                        const delay = baseDelay * Math.pow(2, retryCount - 1);
+                        this.logger.warn(`Gemini 429 (Embedding). Retrying in ${delay}ms... (Attempt ${retryCount}/${maxRetries})`);
+                        await this.sleep(delay);
+                        continue;
+                    }
+                }
+                this.logger.error(`Error generating embedding: ${error.message}`);
+                return null;
+            }
         }
+        return null;
     }
 }

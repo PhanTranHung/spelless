@@ -37,20 +37,9 @@ class _SubtitleListViewState extends State<SubtitleListView> {
       itemCount: widget.subtitles.length,
       itemBuilder: (context, index) {
         final sub = widget.subtitles[index];
-        final isActive = sub == currentSub;
-        final isVietnamese = context.select<LookupProvider, bool>(
-          (p) => p.isVietnamese,
-        );
-
-        return ListTile(
-          tileColor: isActive ? Colors.blue.withOpacity(0.1) : null,
-          title: Text(
-            isVietnamese && sub.textVi != null ? sub.textVi! : sub.text,
-            style: TextStyle(
-              color: isActive ? Colors.blue : Colors.black87,
-              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-            ),
-          ),
+        return SubtitleTile(
+          subtitle: sub,
+          isActive: sub == currentSub,
           onTap: () {
             provider.controller.seekTo(
               seconds: sub.start.inSeconds.toDouble(),
@@ -59,6 +48,40 @@ class _SubtitleListViewState extends State<SubtitleListView> {
           },
         );
       },
+    );
+  }
+}
+
+class SubtitleTile extends StatelessWidget {
+  final Subtitle subtitle;
+  final bool isActive;
+  final VoidCallback onTap;
+
+  const SubtitleTile({
+    super.key,
+    required this.subtitle,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isVietnamese = context.select<LookupProvider, bool>(
+      (p) => p.isVietnamese,
+    );
+
+    return ListTile(
+      tileColor: isActive ? Colors.blue.withOpacity(0.1) : null,
+      title: Text(
+        isVietnamese && subtitle.textVi != null
+            ? subtitle.textVi!
+            : subtitle.text,
+        style: TextStyle(
+          color: isActive ? Colors.blue : Colors.black87,
+          fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+      onTap: onTap,
     );
   }
 }
