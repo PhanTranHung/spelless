@@ -1,19 +1,47 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 const { getSubtitles } = require('youtube-caption-extractor');
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { PrismaService } from '../prisma/prisma.service';
-import axios from 'axios';
 import * as crypto from 'crypto';
+import { Subject, from, timer } from 'rxjs';
+import { concatMap, mergeMap, delayWhen } from 'rxjs/operators';
+
+interface AnalysisTask {
+    details: any;
+    videoId: string;
+    resolve: (value: void | PromiseLike<void>) => void;
+    reject: (reason?: any) => void;
+}
 
 @Injectable()
-export class CmuDataFactoryService {
+export class CmuDataFactoryService implements OnModuleInit {
     private readonly logger = new Logger(CmuDataFactoryService.name);
     private genAI: GoogleGenerativeAI;
+    private analysisQueue = new Subject<AnalysisTask>();
 
     constructor(private prisma: PrismaService) {
         // API Key should be in .env
         const apiKey = process.env.GEMINI_API_KEY || '';
         this.genAI = new GoogleGenerativeAI(apiKey);
+    }
+
+    onModuleInit() {
+        this.logger.log('Initializing Gemini API Queue...');
+        this.analysisQueue.pipe(
+            concatMap(task =>
+                from(this.performAnalysis(task.details, task.videoId)).pipe(
+                    // Respect rate limits for free tier (approx 5 RPM or 1 request every 12-20s)
+                    // We use 20s to be safe and avoid 429s from concurrent users/requests
+                    delayWhen(() => timer(20000)),
+                    mergeMap(() => {
+                        task.resolve();
+                        return from(Promise.resolve());
+                    })
+                )
+            )
+        ).subscribe({
+            error: (err) => this.logger.error(`Queue encounter error: ${err.message}`)
+        });
     }
 
     async processVideo(youtubeId: string) {
@@ -33,15 +61,12 @@ export class CmuDataFactoryService {
             const segments = this.segmentTranscript(transcript);
             this.logger.log(`Created ${segments.length} segments for: ${youtubeId}`);
 
-            for (let i = 0; i < segments.length; i++) {
-                this.logger.log(`Analyzing segment ${i + 1}/${segments.length}...`);
-                await this.analyzeSentence(segments[i], youtubeId);
-                // Respect rate limits for free tier (5 RPM for gemini-2.5-flash)
-                if (i < segments.length - 1) {
-                    this.logger.log(`Sleeping for 20s to respect rate limits (after segment ${i + 1})...`);
-                    await new Promise(resolve => setTimeout(resolve, 20000));
-                }
-            }
+            // 3. Queue each segment for analysis
+            const tasks = segments.map(segment => this.analyzeSentence(segment, youtubeId));
+
+            this.logger.log(`Queued ${segments.length} segments for analysis. Waiting for completion...`);
+            await Promise.all(tasks);
+
             this.logger.log(`Finished processing video: ${youtubeId}`);
         } catch (error) {
             this.logger.error(`Error processing video ${youtubeId}: ${error.stack}`);
@@ -72,8 +97,6 @@ export class CmuDataFactoryService {
         }
         // Add any remaining text as a segment
         if (currentText) {
-            // If the last chunk didn't end with punctuation or hit the length limit,
-            // we need to estimate its end time. For simplicity, we'll use the last chunk's end time.
             const lastChunk = transcript[transcript.length - 1];
             const endTime = parseFloat(lastChunk.start) + parseFloat(lastChunk.dur);
             segments.push({
@@ -86,7 +109,14 @@ export class CmuDataFactoryService {
         return segments;
     }
 
-    private async analyzeSentence(details: any, videoId: string) {
+    private analyzeSentence(details: any, videoId: string): Promise<void> {
+        return new Promise((resolve, reject) => {
+            this.analysisQueue.next({ details, videoId, resolve, reject });
+        });
+    }
+
+    private async performAnalysis(details: any, videoId: string) {
+        this.logger.log(`Performing analysis for segment: "${details.sentence.substring(0, 50)}..."`);
         const model = this.genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
         const prompt = `
@@ -122,6 +152,7 @@ export class CmuDataFactoryService {
             }
         } catch (error) {
             this.logger.error(`Error analyzing sentence: ${error.message}`);
+            // We don't want to break the queue if one fails, but we might want to log it
         }
     }
 
@@ -130,7 +161,7 @@ export class CmuDataFactoryService {
         const lemma = analysis.lemma || analysis.word;
 
         // Check for specific word in this sentence to avoid duplicates
-        const existing = await this.prisma.contextualMeaning.findFirst({
+        const existing = await this.prisma.contextual_meanings.findFirst({
             where: { sentenceHash, lemma }
         });
 

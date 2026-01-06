@@ -11,7 +11,7 @@ describe('LookupService', () => {
 
   const mockPrisma = {
     contextual_meanings: {
-      findUnique: jest.fn(),
+      findFirst: jest.fn(),
       findMany: jest.fn(),
     },
     $queryRaw: jest.fn(),
@@ -42,18 +42,18 @@ describe('LookupService', () => {
     it('should return exact match if found', async () => {
       const word = 'test';
       const sentence = 'This is a test.';
-      mockPrisma.contextual_meanings.findUnique.mockResolvedValue({ meaning: 'exact' });
+      mockPrisma.contextual_meanings.findFirst.mockResolvedValue({ meaning: 'exact' });
 
       const result = await service.lookup(word, sentence);
 
       expect(result.meaning).toBe('exact');
-      expect(mockPrisma.contextual_meanings.findUnique).toHaveBeenCalled();
+      expect(mockPrisma.contextual_meanings.findFirst).toHaveBeenCalled();
     });
 
     it('should fallback to Oxford if no match found', async () => {
       const word = 'test';
       const sentence = 'Unknown context.';
-      mockPrisma.contextual_meanings.findUnique.mockResolvedValue(null);
+      mockPrisma.contextual_meanings.findFirst.mockResolvedValue(null);
       mockPrisma.$queryRaw.mockResolvedValue([]);
       mockDictionary.getStaticDefinition.mockResolvedValue({
         word: 'test',

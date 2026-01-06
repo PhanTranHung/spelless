@@ -23,7 +23,7 @@ export class LookupService {
 
         // 1. EXACT HASH + WORD MATCH
         // We look for a record that matches this specific sentence AND the word/lemma
-        const exactMatch = await this.prisma.contextualMeaning.findFirst({
+        const exactMatch = await this.prisma.contextual_meanings.findFirst({
             where: {
                 sentenceHash,
                 OR: [
@@ -85,7 +85,7 @@ export class LookupService {
     }
 
     async getTranscriptForVideo(videoId: string) {
-        return this.prisma.contextualMeaning.findMany({
+        return this.prisma.contextual_meanings.findMany({
             where: { sourceVideoId: videoId },
             orderBy: { startTime: 'asc' }
         });

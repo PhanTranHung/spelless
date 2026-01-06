@@ -13,7 +13,7 @@ describe('CmuDataFactoryService', () => {
 
   const mockPrisma = {
     contextual_meanings: {
-      findUnique: jest.fn(),
+      findFirst: jest.fn(),
     },
     $executeRaw: jest.fn(),
   };
