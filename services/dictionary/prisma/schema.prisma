@@ -13,9 +13,10 @@ model contextual_meanings {
   lemma         String
   pos           String
   meaning       String
-  shortVi       String?
+  meaningVi     String?
   sentence      String
-  sentenceHash  String                 @unique
+  sentenceVi    String?
+  sentenceHash  String
   startTime     Float?
   endTime       Float?
   embedding     Unsupported("vector")?
@@ -23,8 +24,9 @@ model contextual_meanings {
   confidence    Float                  @default(0.0)
   verified      Boolean                @default(false)
   createdAt     DateTime               @default(now())
-  updatedAt     DateTime
+  updatedAt     DateTime               @updatedAt
 
+  @@unique([sentenceHash, lemma])
   @@index([lemma])
   @@index([word])
 }

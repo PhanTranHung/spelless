@@ -19,10 +19,18 @@ export class LookupService {
 
     async lookup(word: string, sentence: string) {
         const sentenceHash = crypto.createHash('md5').update(sentence).digest('hex');
+        const lemma = word.toLowerCase(); // Simple normalization
 
-        // 1. EXACT HASH MATCH
-        const exactMatch = await this.prisma.contextual_meanings.findUnique({
-            where: { sentenceHash }
+        // 1. EXACT HASH + WORD MATCH
+        // We look for a record that matches this specific sentence AND the word/lemma
+        const exactMatch = await this.prisma.contextualMeaning.findFirst({
+            where: {
+                sentenceHash,
+                OR: [
+                    { word: { equals: word, mode: 'insensitive' } },
+                    { lemma: { equals: lemma, mode: 'insensitive' } }
+                ]
+            }
         });
 
         if (exactMatch) {
@@ -30,6 +38,8 @@ export class LookupService {
             return {
                 type: 'CONTEXT_EXACT',
                 meaning: exactMatch.meaning,
+                meaningVi: exactMatch.meaningVi,
+                sentenceVi: exactMatch.sentenceVi,
                 lemma: exactMatch.lemma,
                 pos: exactMatch.pos,
                 confidence: exactMatch.confidence,
@@ -41,20 +51,21 @@ export class LookupService {
         const embedding = await this.generateEmbedding(sentence);
         if (embedding) {
             // Find similar context for the same lemma
-            // Note: We'll use raw SQL for pgvector similarity
             const similarMatch: any[] = await this.prisma.$queryRaw`
-        SELECT *, 1 - (embedding <=> ${embedding}::vector) as similarity
-        FROM contextual_meanings
-        WHERE word = ${word} OR lemma = ${word}
-        ORDER BY embedding <=> ${embedding}::public.vector
-        LIMIT 1
-      `;
+                SELECT *, 1 - (embedding <=> ${embedding}::public.vector) as similarity
+                FROM contextual_meanings
+                WHERE (LOWER(word) = LOWER(${word}) OR LOWER(lemma) = LOWER(${lemma}))
+                ORDER BY embedding <=> ${embedding}::public.vector
+                LIMIT 1
+            `;
 
             if (similarMatch.length > 0 && similarMatch[0].similarity > 0.8) {
                 this.logger.log(`Semantic match found with similarity: ${similarMatch[0].similarity}`);
                 return {
                     type: 'CONTEXT_SEMANTIC',
                     meaning: similarMatch[0].meaning,
+                    meaningVi: similarMatch[0].meaningVi,
+                    sentenceVi: similarMatch[0].sentenceVi,
                     lemma: similarMatch[0].lemma,
                     pos: similarMatch[0].pos,
                     confidence: similarMatch[0].confidence,
@@ -66,14 +77,15 @@ export class LookupService {
 
         // 3. FALLBACK TO STATIC DICTIONARY
         this.logger.log(`No context found. Falling back to Oxford for: ${word}`);
+        const staticDef = await this.dictionaryService.getStaticDefinition(word);
         return {
             type: 'STATIC_FALLBACK',
-            oxford: await this.dictionaryService.getStaticDefinition(word)
+            oxford: staticDef
         };
     }
 
     async getTranscriptForVideo(videoId: string) {
-        return this.prisma.contextual_meanings.findMany({
+        return this.prisma.contextualMeaning.findMany({
             where: { sourceVideoId: videoId },
             orderBy: { startTime: 'asc' }
         });

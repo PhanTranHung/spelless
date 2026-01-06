@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../data/models/subtitle.dart';
 import '../../data/providers/youtube_player_provider.dart';
+import '../../data/providers/lookup_provider.dart';
 
 class SubtitleListView extends StatefulWidget {
   final List<Subtitle> subtitles;
@@ -37,11 +38,14 @@ class _SubtitleListViewState extends State<SubtitleListView> {
       itemBuilder: (context, index) {
         final sub = widget.subtitles[index];
         final isActive = sub == currentSub;
+        final isVietnamese = context.select<LookupProvider, bool>(
+          (p) => p.isVietnamese,
+        );
 
         return ListTile(
           tileColor: isActive ? Colors.blue.withOpacity(0.1) : null,
           title: Text(
-            sub.text,
+            isVietnamese && sub.textVi != null ? sub.textVi! : sub.text,
             style: TextStyle(
               color: isActive ? Colors.blue : Colors.black87,
               fontWeight: isActive ? FontWeight.bold : FontWeight.normal,

@@ -88,10 +88,12 @@ class _WordMiniCard extends StatelessWidget {
             const Center(child: CircularProgressIndicator())
           else if (lookup.lastResult != null) ...[
             Text(
-              lookup.lastResult!['meaning'] ??
-                  lookup
-                      .lastResult!['oxford']?['staticDefinition']?['meaning'] ??
-                  'No definition found.',
+              lookup.isVietnamese && lookup.lastResult!['meaningVi'] != null
+                  ? lookup.lastResult!['meaningVi']
+                  : (lookup.lastResult!['meaning'] ??
+                        lookup
+                            .lastResult!['oxford']?['staticDefinition']?['meaning'] ??
+                        'No definition found.'),
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 16),

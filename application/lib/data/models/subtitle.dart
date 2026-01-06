@@ -2,12 +2,14 @@ class Subtitle {
   final Duration start;
   final Duration end;
   final String text;
+  final String? textVi;
   final List<Token> tokens;
 
   Subtitle({
     required this.start,
     required this.end,
     required this.text,
+    this.textVi,
     required this.tokens,
   });
 

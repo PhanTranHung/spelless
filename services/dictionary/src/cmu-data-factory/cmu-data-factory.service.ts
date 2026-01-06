@@ -94,13 +94,15 @@ export class CmuDataFactoryService {
       "${details.sentence}"
       
       Tasks:
-      1. Identify the most important/tricky words or phrasal verbs for an English learner.
-      2. For each word, provide:
+      1. Provide a natural Vietnamese translation for the whole sentence.
+      2. Identify the most important/tricky words or phrasal verbs for an English learner.
+      3. For each word, provide:
          - Its lemma (root form or phrasal verb form)
          - Part of speech (pos)
-         - A concise 1-line meaning specific to this context.
+         - A concise 1-line meaning in English specific to this context.
+         - A concise 1-line meaning in Vietnamese (meaningVi) specific to this context.
       
-      Return the result as a JSON array of objects with keys: "word", "lemma", "pos", "meaning", "confidence".
+      Return the result as a JSON object with keys: "sentenceVi", "analyses" (array of objects with keys: "word", "lemma", "pos", "meaning", "meaningVi", "confidence").
     `;
 
         try {
@@ -110,22 +112,26 @@ export class CmuDataFactoryService {
 
             // Clean up JSON response if AI includes markdown
             const jsonStr = text.replace(/```json|```/g, '').trim();
-            const analyses = JSON.parse(jsonStr);
+            const data = JSON.parse(jsonStr);
+
+            const sentenceVi = data.sentenceVi || '';
+            const analyses = data.analyses || [];
 
             for (const analysis of analyses) {
-                await this.storeCmu(analysis, details.sentence, videoId, details.startTime, details.endTime);
+                await this.storeCmu(analysis, details.sentence, sentenceVi, videoId, details.startTime, details.endTime);
             }
         } catch (error) {
             this.logger.error(`Error analyzing sentence: ${error.message}`);
         }
     }
 
-    private async storeCmu(analysis: any, sentence: string, videoId: string, startTime: number, endTime: number) {
+    private async storeCmu(analysis: any, sentence: string, sentenceVi: string, videoId: string, startTime: number, endTime: number) {
         const sentenceHash = crypto.createHash('md5').update(sentence).digest('hex');
+        const lemma = analysis.lemma || analysis.word;
 
-        // Check if sentence hash already exists to avoid duplicates
-        const existing = await this.prisma.contextual_meanings.findUnique({
-            where: { sentenceHash }
+        // Check for specific word in this sentence to avoid duplicates
+        const existing = await this.prisma.contextualMeaning.findFirst({
+            where: { sentenceHash, lemma }
         });
 
         if (existing) return;
@@ -136,8 +142,8 @@ export class CmuDataFactoryService {
         const end = parseFloat(endTime.toString());
 
         await this.prisma.$executeRaw`
-      INSERT INTO contextual_meanings (id, word, lemma, pos, meaning, sentence, "sentenceHash", "startTime", "endTime", embedding, "sourceVideoId", confidence, verified, "createdAt", "updatedAt")
-      VALUES (${crypto.randomUUID()}, ${analysis.word}, ${analysis.lemma}, ${analysis.pos}, ${analysis.meaning}, ${sentence}, ${sentenceHash}, ${start}, ${end}, ${embedding}::public.vector, ${videoId}, ${conf}, false, NOW(), NOW())
+      INSERT INTO contextual_meanings (id, word, lemma, pos, meaning, "meaningVi", sentence, "sentenceVi", "sentenceHash", "startTime", "endTime", embedding, "sourceVideoId", confidence, verified, "createdAt", "updatedAt")
+      VALUES (${crypto.randomUUID()}, ${analysis.word}, ${lemma}, ${analysis.pos}, ${analysis.meaning}, ${analysis.meaningVi}, ${sentence}, ${sentenceVi}, ${sentenceHash}, ${start}, ${end}, ${embedding}::public.vector, ${videoId}, ${conf}, false, NOW(), NOW())
     `;
     }
 

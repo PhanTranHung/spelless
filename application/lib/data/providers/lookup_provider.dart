@@ -8,9 +8,16 @@ class LookupProvider extends ChangeNotifier {
   ); // Dictionary Service Port
   Map<String, dynamic>? _lastResult;
   bool _isLoading = false;
+  bool _isVietnamese = false;
 
   Map<String, dynamic>? get lastResult => _lastResult;
   bool get isLoading => _isLoading;
+  bool get isVietnamese => _isVietnamese;
+
+  void toggleLanguage() {
+    _isVietnamese = !_isVietnamese;
+    notifyListeners();
+  }
 
   Future<void> lookup(String word, String sentence) async {
     _isLoading = true;
@@ -24,6 +31,8 @@ class LookupProvider extends ChangeNotifier {
       );
 
       _lastResult = response.data;
+    } on DioException catch (e) {
+      debugPrint('Lookup Dio error: ${e.message}');
     } catch (e) {
       debugPrint('Lookup error: $e');
     } finally {
@@ -56,6 +65,7 @@ class LookupProvider extends ChangeNotifier {
                 milliseconds: ((json['endTime'] ?? 0) * 1000).toInt(),
               ),
               text: json['sentence'],
+              textVi: json['sentenceVi'],
               tokens: (json['sentence'] as String)
                   .split(RegExp(r'\s+'))
                   .map(

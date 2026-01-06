@@ -28,8 +28,9 @@ class YoutubePlayerProvider extends ChangeNotifier {
     _controller = YoutubePlayerController(
       params: const YoutubePlayerParams(
         showControls: true,
-        showFullscreenButton: true,
-        strictRelatedVideos: true,
+        showFullscreenButton: false,
+        strictRelatedVideos: false,
+        enableCaption: false,
       ),
     );
 
@@ -51,19 +52,19 @@ class YoutubePlayerProvider extends ChangeNotifier {
   }
 
   void _updateCurrentSubtitle() {
-    final active = _subtitles.firstWhere(
-      (s) => _currentTime >= s.start && _currentTime <= s.end,
-      orElse: () => Subtitle(
-        start: Duration.zero,
-        end: Duration.zero,
-        text: '',
-        tokens: [],
-      ),
-    );
-
-    if (active != _currentSubtitle) {
-      _currentSubtitle = active.text.isEmpty ? null : active;
-      notifyListeners();
+    try {
+      final active = _subtitles.firstWhere(
+        (s) => _currentTime >= s.start && _currentTime <= s.end,
+      );
+      if (active != _currentSubtitle) {
+        _currentSubtitle = active;
+        notifyListeners();
+      }
+    } catch (_) {
+      if (_currentSubtitle != null) {
+        _currentSubtitle = null;
+        notifyListeners();
+      }
     }
   }
 
